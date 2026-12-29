@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coreografias Completas 3D — Bate Coxa, Thriller &amp; Jet Ski</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body class="select-none">
+  <canvas id="stage"></canvas>
+  <div id="rgbWashOverlay" class="fixed inset-0 pointer-events-none z-10 transition-opacity duration-75" style="opacity:0; mix-blend-mode: color;"></div>
+  <div id="rgbFlashOverlay" class="fixed inset-0 pointer-events-none z-10" style="opacity:0; mix-blend-mode: screen;"></div>
+  <div id="psyOverlay" class="fixed inset-0 pointer-events-none z-10" style="opacity:0; mix-blend-mode: exclusion;"></div>
+  <svg width="0" height="0" style="position:absolute; pointer-events:none;" aria-hidden="true">
+    <defs>
+      <filter id="psyMelt" x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence id="psyTurb" type="fractalNoise" baseFrequency="0.012 0.028" numOctaves="2" seed="3" result="noise" />
+        <feDisplacementMap id="psyDisp" in="SourceGraphic" in2="noise" scale="0" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- Topo: título + bloco atual + seletor de bonecos + contador de batidas -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="glass rounded-2xl px-3.5 py-2 flex items-center gap-3 pointer-events-auto">
+      <div class="w-2.5 h-2.5 rounded-full bg-pink-500 animate-pulse"></div>
+      <div>
+        <div id="activeDanceTitle" class="text-xs font-semibold tracking-wide text-white leading-tight">Thriller · Michael Jackson</div>
+        <div id="activePhaseLabel" class="text-[11px] text-pink-300 leading-tight">Bloco 1/4 · Zombie Slide + Palma</div>
+      </div>
+    </div>
+
+    <div class="glass rounded-2xl p-1 flex items-center gap-0.5 pointer-events-auto">
+      <button data-cast="quintet" class="cast-btn active px-2 py-1 rounded-xl text-[11px] font-medium border border-transparent text-zinc-200 hover:bg-white/10 transition">Quinteto</button>
+      <button data-cast="quartet" class="cast-btn px-1.5 py-1 rounded-xl text-[11px] font-medium border border-transparent text-zinc-200 hover:bg-white/10 transition">4</button>
+      <button data-cast="trio" class="cast-btn px-1.5 py-1 rounded-xl text-[11px] font-medium border border-transparent text-zinc-200 hover:bg-white/10 transition">3</button>
+      <button data-cast="both" class="cast-btn px-1.5 py-1 rounded-xl text-[11px] font-medium border border-transparent text-zinc-200 hover:bg-white/10 transition">2</button>
+      <button data-cast="c1" class="cast-btn px-1.5 py-1 rounded-xl text-[11px] font-medium border border-transparent text-zinc-200 hover:bg-white/10 transition">B1</button>
+      <button data-cast="c2" class="cast-btn px-1.5 py-1 rounded-xl text-[11px] font-medium border border-transparent text-zinc-200 hover:bg-white/10 transition">B2</button>
+      <button data-cast="c3" class="cast-btn px-1.5 py-1 rounded-xl text-[11px] font-medium border border-transparent text-zinc-200 hover:bg-white/10 transition">B3</button>
+      <button data-cast="c4" class="cast-btn px-1.5 py-1 rounded-xl text-[11px] font-medium border border-transparent text-zinc-200 hover:bg-white/10 transition">B4</button>
+      <button data-cast="c5" class="cast-btn px-1.5 py-1 rounded-xl text-[11px] font-medium border border-transparent text-zinc-200 hover:bg-white/10 transition">Pug</button>
+    </div>
+
+    <div class="flex items-center gap-1.5 pointer-events-auto">
+      <div class="glass rounded-2xl px-3 py-2 flex items-center gap-2">
+        <span class="text-[10px] uppercase tracking-wider text-zinc-400 mr-1">Batida</span>
+        <div id="beatDots" class="flex items-center gap-1"></div>
+        <span id="beatNumber" class="text-xs font-mono font-semibold text-white w-12 text-right">1/32</span>
+      </div>
+      <button id="fullscreenBtn" class="glass rounded-2xl px-2.5 py-2 text-[11px] font-medium text-zinc-200 hover:bg-white/15 transition" title="Esconder interface e ver só os bonecos (atalho: H)">Tela Cheia</button>
+    </div>
+  </header>
+
+  <!-- Botão discreto para voltar da Tela Cheia / Modo Limpo -->
+  <button id="exitCleanBtn" class="hidden fixed top-3 right-3 z-40 glass rounded-full px-3 py-1.5 text-[11px] font-medium text-zinc-200 opacity-30 hover:opacity-100 transition">Mostrar UI (H)</button>
+
+  <!-- Lateral direita limpa: só 2 botões recolhidos por padrão (Câmera ▾ e Palco ▾) -->
+  <aside class="fixed right-3 top-16 z-20 flex flex-col gap-1.5 pointer-events-auto">
+    <button id="toggleCamPanel" class="glass rounded-full px-3 py-1.5 text-[11px] font-medium text-zinc-200 hover:bg-white/15 transition text-right">Câmera ▾</button>
+    <button id="toggleStagePanel" class="glass rounded-full px-3 py-1.5 text-[11px] font-medium text-zinc-200 hover:bg-white/15 transition text-right">Palco ▾</button>
+  </aside>
+
+  <!-- Popover Câmera (recolhido por padrão) -->
+  <div id="camPanel" class="hidden fixed right-3 top-36 z-30 glass rounded-2xl p-2.5 w-48 flex flex-col gap-1.5 pointer-events-auto">
+    <div class="text-[9px] uppercase tracking-wider text-zinc-400 px-1">Ângulo</div>
+    <div class="grid grid-cols-4 gap-1">
+      <button id="camFront" class="px-1 py-1 text-[10px] font-medium rounded-lg hover:bg-white/10 text-zinc-200 transition">Frente</button>
+      <button id="camThreeQuarter" class="px-1 py-1 text-[10px] font-medium rounded-lg bg-white/10 hover:bg-white/15 text-white transition">3/4</button>
+      <button id="camSide" class="px-1 py-1 text-[10px] font-medium rounded-lg hover:bg-white/10 text-zinc-200 transition">Lado</button>
+      <button id="camReset" class="px-1 py-1 text-[10px] font-medium rounded-lg hover:bg-white/10 text-zinc-400 transition">Reset</button>
+    </div>
+    <div class="text-[9px] uppercase tracking-wider text-zinc-400 px-1 pt-1 border-t border-white/10">Modos de Clipe</div>
+    <div class="grid grid-cols-2 gap-1">
+      <button data-cammode="auto" class="cammode-btn px-2 py-1 text-[10px] font-medium rounded-lg hover:bg-white/10 text-zinc-200 transition text-left">Clipe Auto</button>
+      <button data-cammode="orbit" class="cammode-btn px-2 py-1 text-[10px] font-medium rounded-lg hover:bg-white/10 text-zinc-200 transition text-left">Órbita 360°</button>
+      <button data-cammode="hero" class="cammode-btn px-2 py-1 text-[10px] font-medium rounded-lg hover:bg-white/10 text-zinc-200 transition text-left">Chão / Herói</button>
+      <button data-cammode="handheld" class="cammode-btn px-2 py-1 text-[10px] font-medium rounded-lg hover:bg-white/10 text-zinc-200 transition text-left">Na Mão</button>
+      <button data-cammode="pulse" class="cammode-btn px-2 py-1 text-[10px] font-medium rounded-lg hover:bg-white/10 text-zinc-200 transition text-left">Zoom Batida</button>
+      <button data-cammode="drone" class="cammode-btn px-2 py-1 text-[10px] font-medium rounded-lg hover:bg-white/10 text-zinc-200 transition text-left">Drone Top</button>
+    </div>
+    <div class="px-1 pt-1 border-t border-white/10">
+      <div class="flex items-center justify-between text-[9px] text-zinc-400">
+        <span>Lente</span>
+        <span id="fovVal" class="font-mono text-zinc-200">38°</span>
+      </div>
+      <input id="fovSlider" type="range" min="22" max="72" value="38" class="w-full mt-0.5" />
+    </div>
+  </div>
+
+  <!-- Popover Palco & GIF (recolhido por padrão) -->
+  <div id="gifPanel" class="hidden fixed right-3 top-36 z-30 glass rounded-2xl p-3 w-56 flex flex-col gap-2 pointer-events-auto">
+    <div class="flex items-center justify-between">
+      <span class="text-[10px] uppercase tracking-wider text-zinc-300 font-semibold">Fundo & Palco 3D</span>
+      <div class="flex items-center gap-1" title="Fundo limpo">
+        <button data-bg="dark" class="bg-btn active w-4 h-4 rounded-full bg-[#121216] border border-white/25" aria-label="Fundo escuro"></button>
+        <button data-bg="checker" class="bg-btn w-4 h-4 rounded-full bg-checker border border-white/25" aria-label="Transparente"></button>
+        <button data-bg="light" class="bg-btn w-4 h-4 rounded-full bg-[#f1f1f4] border border-black/20" aria-label="Fundo claro"></button>
+        <button data-bg="chroma" class="bg-btn w-4 h-4 rounded-full bg-[#00b140] border border-white/25" aria-label="Chroma key"></button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-4 gap-1 pt-1 border-t border-white/10">
+      <button id="toggleRig" class="px-1 py-1 text-[10px] font-medium rounded-lg hover:bg-white/10 text-zinc-200 transition">Ossos</button>
+      <button id="toggleShadow" class="px-1 py-1 text-[10px] font-medium rounded-lg bg-white/10 text-pink-200 transition">Sombra</button>
+      <button id="toggleGrid" class="px-1 py-1 text-[10px] font-medium rounded-lg bg-white/10 text-pink-200 transition">Grade</button>
+      <button id="exportJson" class="px-1 py-1 text-[10px] font-medium rounded-lg hover:bg-pink-500/25 text-pink-300 transition">JSON</button>
+    </div>
+
+    <div class="flex items-center justify-between pt-1 border-t border-white/10">
+      <span class="text-[9px] uppercase tracking-wider text-zinc-400">Textura GIF / Vídeo</span>
+      <button id="clearGifBtn" class="text-[10px] text-zinc-400 hover:text-white transition">Limpar</button>
+    </div>
+    <input id="gifFileInput" type="file" accept="image/gif,image/png,image/jpeg,image/webp,video/mp4,video/webm" class="hidden" />
+    <div class="grid grid-cols-2 gap-1.5">
+      <button id="uploadGifBtn" class="px-2 py-1.5 rounded-xl text-[10px] font-semibold bg-pink-500/30 hover:bg-pink-500/45 border border-pink-400/50 text-pink-100 transition">Carregar GIF</button>
+      <button id="demoNoiseBtn" class="px-2 py-1.5 rounded-xl text-[10px] font-medium bg-white/10 hover:bg-white/20 border border-white/10 text-zinc-200 transition">Testar Ruído</button>
+    </div>
+    <div class="grid grid-cols-4 gap-1">
+      <button data-wall="back" class="wall-btn active px-1 py-1 rounded-lg text-[10px] font-medium bg-white/15 text-white border border-white/20 transition">Fundo</button>
+      <button data-wall="sides" class="wall-btn active px-1 py-1 rounded-lg text-[10px] font-medium bg-white/15 text-white border border-white/20 transition">Lados</button>
+      <button data-wall="top" class="wall-btn active px-1 py-1 rounded-lg text-[10px] font-medium bg-white/15 text-white border border-white/20 transition">Teto</button>
+      <button data-wall="bottom" class="wall-btn active px-1 py-1 rounded-lg text-[10px] font-medium bg-white/15 text-white border border-white/20 transition">Chão</button>
+    </div>
+    <div class="grid grid-cols-2 gap-1">
+      <button id="roomCorridorBtn" class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-pink-500/30 border border-pink-400/50 text-pink-100 transition">Corredor</button>
+      <button id="roomCubeBtn" class="px-2 py-1 rounded-lg text-[10px] font-medium bg-white/10 border border-white/10 text-zinc-300 transition">Cubo</button>
+    </div>
+    <div class="flex flex-col gap-1 pt-1 border-t border-white/10">
+      <div class="flex items-center justify-between text-[10px] text-zinc-300">
+        <span>Repetição</span><span id="gifRepeatVal" class="font-mono text-white">1x</span>
+      </div>
+      <input id="gifRepeatSlider" type="range" min="1" max="6" step="1" value="1" class="w-full" />
+      <div class="flex items-center justify-between text-[10px] text-zinc-300">
+        <span>Opacidade</span><span id="gifOpacityVal" class="font-mono text-white">92%</span>
+      </div>
+      <input id="gifOpacitySlider" type="range" min="10" max="100" step="2" value="92" class="w-full" />
+      <div class="flex items-center justify-between text-[10px] text-zinc-300">
+        <span>Fluxo</span><span id="gifScrollVal" class="font-mono text-white">0.6</span>
+      </div>
+      <input id="gifScrollSlider" type="range" min="0" max="2.5" step="0.1" value="0.6" class="w-full" />
+    </div>
+    <div id="gifStatus" class="text-[10px] text-zinc-400 truncate">Nenhum arquivo carregado</div>
+
+    <div class="pt-1.5 border-t border-white/10 flex flex-col gap-1.5">
+      <div class="flex items-center justify-between gap-1">
+        <span class="text-[9px] uppercase tracking-wider text-zinc-400">Baile da Sailor</span>
+        <div class="flex items-center gap-2">
+          <button id="vaporRandomBtn" class="text-[10px] text-cyan-300 hover:text-cyan-200 font-medium transition">Aleatório</button>
+          <button id="vaporPresetBtn" class="text-[10px] text-pink-300 hover:text-pink-200 font-medium transition">Ativar tudo</button>
+        </div>
+      </div>
+      <div class="flex flex-col gap-1">
+        <span class="text-[8px] uppercase tracking-wider text-zinc-500">Elementos 3D</span>
+        <div class="grid grid-cols-2 gap-1">
+          <button id="togglePalms" class="surreal-btn px-1.5 py-1 rounded-lg text-[10px] font-medium bg-white/10 text-zinc-300 border border-white/10 transition">Palmeiras</button>
+          <button id="toggleCreatures" class="surreal-btn px-1.5 py-1 rounded-lg text-[10px] font-medium bg-white/10 text-zinc-300 border border-white/10 transition">Criaturas</button>
+          <button id="toggleY2k" class="surreal-btn px-1.5 py-1 rounded-lg text-[10px] font-medium bg-white/10 text-zinc-300 border border-white/10 transition">Brasil Y2K</button>
+          <button id="toggleSign" class="surreal-btn px-1.5 py-1 rounded-lg text-[10px] font-medium bg-white/10 text-zinc-300 border border-white/10 transition">Letreiro 3D</button>
+        </div>
+      </div>
+      <div class="flex flex-col gap-1">
+        <span class="text-[8px] uppercase tracking-wider text-zinc-500">Efeitos Visuais</span>
+        <div class="grid grid-cols-2 gap-1">
+          <button id="toggleBeatLights" class="surreal-btn px-1.5 py-1 rounded-lg text-[10px] font-medium bg-white/10 text-zinc-300 border border-white/10 transition">Luzes RGB</button>
+          <button id="togglePsy" class="surreal-btn px-1.5 py-1 rounded-lg text-[10px] font-medium bg-white/10 text-zinc-300 border border-white/10 transition">Psicodélico</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- dummy compat id kept hidden -->
+  <button id="toggleGifPanel" class="hidden"></button>
+
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-30 glass rounded-full px-4 py-1.5 text-xs text-white opacity-0 pointer-events-none transition-opacity duration-200"></div>
+
+  <!-- Barra inferior: blocos da coreografia + danças fechadas + gaveta discreta de insumos -->
+  <footer class="fixed bottom-3 left-3 right-3 z-20 flex flex-col items-center gap-2 max-w-4xl mx-auto">
+    <!-- Linha de blocos/fases clicáveis da coreografia fechada atual -->
+    <div id="phaseStrip" class="hidden"></div>
+
+    <!-- Gaveta opcional de insumos (passos reutilizáveis, oculta por padrão) -->
+    <div id="extraStepsBar" class="hidden glass rounded-2xl p-1.5 flex flex-wrap items-center justify-center gap-1.5">
+      <span class="text-[10px] uppercase tracking-wider text-zinc-400 px-2">Insumos</span>
+      <button data-dance="mix_v4" class="step-btn px-2.5 py-1 rounded-xl text-[11px] font-medium border border-white/10 text-zinc-300 hover:bg-white/10 transition">Freestyle Cowboy (16)</button>
+      <button data-dance="aba_chapeu" class="step-btn px-2.5 py-1 rounded-xl text-[11px] font-medium border border-white/10 text-zinc-300 hover:bg-white/10 transition">Aba do chapéu</button>
+      <button data-dance="laco_cowboy" class="step-btn px-2.5 py-1 rounded-xl text-[11px] font-medium border border-white/10 text-zinc-300 hover:bg-white/10 transition">Laço de cowboy</button>
+      <button data-dance="running_man" class="step-btn px-2.5 py-1 rounded-xl text-[11px] font-medium border border-white/10 text-zinc-300 hover:bg-white/10 transition">Running man</button>
+      <button data-dance="passinho_jamal" class="step-btn px-2.5 py-1 rounded-xl text-[11px] font-medium border border-white/10 text-zinc-300 hover:bg-white/10 transition">Passinho do Jamal</button>
+    </div>
+
+    <!-- Coreografias completas principais -->
+    <div class="glass rounded-2xl p-2 flex flex-wrap items-center justify-center gap-1.5 w-full">
+      <button data-dance="thriller" class="dance-btn active px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-white/10 hover:bg-white/10 transition">Thriller (48)</button>
+      <button data-dance="bate_coxa" class="dance-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-white/10 text-zinc-200 hover:bg-white/10 transition">Bate Coxa (48)</button>
+      <button data-dance="jet_ski" class="dance-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-white/10 text-zinc-200 hover:bg-white/10 transition">Jet Ski (48)</button>
+      <button data-dance="club_penguin" class="dance-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-white/10 text-zinc-200 hover:bg-white/10 transition">Club Penguin (16)</button>
+      <button data-dance="passinho_romano" class="dance-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-white/10 text-zinc-200 hover:bg-white/10 transition">Romano (24)</button>
+      <button data-dance="breakdance" class="dance-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-white/10 text-zinc-200 hover:bg-white/10 transition">Breakdance (24)</button>
+      <button data-dance="vogue" class="dance-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-white/10 text-zinc-200 hover:bg-white/10 transition">Vogue (24)</button>
+      <button data-dance="twerk" class="dance-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-white/10 text-zinc-200 hover:bg-white/10 transition">Twerk (32)</button>
+      <button data-dance="dame_tu_cosita" class="dance-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-white/10 text-zinc-200 hover:bg-white/10 transition">Cosita (32)</button>
+      <button id="shuffleModeBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-pink-400/35 text-pink-200 hover:bg-pink-500/20 transition" title="Alterna entre Thriller, Bate Coxa e Jet Ski intercalando passos aleatórios">Aleatório</button>
+      <button id="toggleStepsBtn" class="px-2.5 py-1.5 rounded-xl text-[11px] font-medium border border-white/10 text-zinc-400 hover:text-white hover:bg-white/10 transition">Insumos ▾</button>
+    </div>
+
+    <!-- Controles de reprodução -->
+    <div class="glass rounded-2xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-3 w-full">
+      <div class="flex items-center gap-2">
+        <button id="playPause" class="px-3.5 py-1.5 rounded-xl bg-pink-500 hover:bg-pink-400 text-white text-xs font-semibold transition">Pausar</button>
+        <button id="restartBtn" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-zinc-200 text-xs transition">Início</button>
+      </div>
+
+      <div class="flex items-center gap-2.5 flex-1 min-w-[170px] max-w-[300px]">
+        <span class="text-[11px] text-zinc-400 whitespace-nowrap">Ritmo</span>
+        <input id="bpmSlider" type="range" min="70" max="165" value="118" class="w-full" />
+        <span id="bpmVal" class="text-xs font-mono text-white w-16 text-right">118 BPM</span>
+      </div>
+
+      <div class="hidden sm:flex items-center gap-2 text-[11px] text-zinc-400">
+        <span>Arraste para girar · Scroll para zoom</span>
+      </div>
+    </div>
+  </footer>
+
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
